@@ -2,7 +2,7 @@ import unittest
 import uuid
 from fastapi.testclient import TestClient
 
-from app.core.security import get_redis_client
+from app.core.security import decode_access_token, get_redis_client
 from app.database.session import SessionLocal, init_db
 from app.main import app
 from app.models.tenant import Tenant
@@ -84,6 +84,24 @@ class AuthEndpointsTestCase(unittest.TestCase):
         self.assertEqual(login.status_code, 200, login.text)
         token = login.json()["data"]["access_token"]
         self.assertTrue(token)
+
+        # 4b. remember_me issues a 7-day JWT
+        remember_login = self.client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": self.email,
+                "password": self.password,
+                "remember_me": True,
+            },
+        )
+        self.assertEqual(remember_login.status_code, 200, remember_login.text)
+        remember_claims = decode_access_token(
+            remember_login.json()["data"]["access_token"]
+        )
+        self.assertGreaterEqual(
+            remember_claims["exp"] - remember_claims["iat"],
+            60 * 60 * 24 * 6,
+        )
 
         # 5. /me works with Bearer token
         me = self.client.get(

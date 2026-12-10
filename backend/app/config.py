@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     app_name: str = "LLM Usage Gateway"
     app_env: str = "development"
     debug: bool = True
+    frontend_url: str = "http://localhost:3000"
 
     database_url: str
     redis_url: str

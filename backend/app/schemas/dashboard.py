@@ -47,6 +47,11 @@ class QuotaData(BaseModel):
     updated_at: str
 
 
+class UpdateQuotaRequest(BaseModel):
+    monthly_budget: float | None = Field(default=None, gt=0, le=1_000_000)
+    rate_limit_rpm: int | None = Field(default=None, ge=1, le=100_000)
+
+
 class UsageItem(BaseModel):
     id: str
     tenant_id: str

@@ -22,6 +22,7 @@ from app.schemas.dashboard import (
     CreatedApiKeyData,
     InvoiceItem,
     QuotaData,
+    UpdateQuotaRequest,
     UsageItem,
 )
 
@@ -184,17 +185,11 @@ def list_tenants(
     }
 
 
-@router.get("/quotas")
-def get_quotas(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> dict[str, object]:
-    quota = _get_or_create_quota(db, current_user.tenant_id)
-    _, _, _, _, total_cost = _aggregate_usage(db, current_user.tenant_id)
+def _build_quota_data(db: Session, quota: Quota) -> QuotaData:
+    _, _, _, _, total_cost = _aggregate_usage(db, quota.tenant_id)
     budget = float(quota.monthly_budget)
     remaining = round(max(0.0, budget - total_cost), 4)
-
-    data = QuotaData(
+    return QuotaData(
         monthly_budget=round(budget, 4),
         used_amount=round(total_cost, 4),
         remaining_quota=remaining,
@@ -202,7 +197,44 @@ def get_quotas(
         currency=quota.currency,
         updated_at=_iso_utc(quota.updated_at) or "",
     )
-    return {"success": True, "data": data.model_dump()}
+
+
+@router.get("/quotas")
+def get_quotas(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    quota = _get_or_create_quota(db, current_user.tenant_id)
+    return {"success": True, "data": _build_quota_data(db, quota).model_dump()}
+
+
+@router.patch("/quotas")
+def update_quotas(
+    payload: UpdateQuotaRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    if payload.monthly_budget is None and payload.rate_limit_rpm is None:
+        raise APIError(
+            "VALIDATION_ERROR",
+            "Provide at least one quota field to update.",
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    quota = _get_or_create_quota(db, current_user.tenant_id)
+    if payload.monthly_budget is not None:
+        quota.monthly_budget = round(float(payload.monthly_budget), 4)
+    if payload.rate_limit_rpm is not None:
+        quota.rate_limit_rpm = payload.rate_limit_rpm
+    quota.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(quota)
+
+    return {
+        "success": True,
+        "message": "Quota settings updated",
+        "data": _build_quota_data(db, quota).model_dump(),
+    }
 
 
 @router.get("/billing")

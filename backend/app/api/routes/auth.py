@@ -30,6 +30,8 @@ from app.schemas.auth import (
     UserPublic,
 )
 
+_REMEMBER_ME_EXPIRE_MINUTES = 60 * 24 * 7
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
@@ -96,6 +98,7 @@ def register(
         user_id=user.id,
         email=user.email,
         tenant_id=user.tenant_id,
+        expires_minutes=_REMEMBER_ME_EXPIRE_MINUTES if payload.remember_me else None,
     )
 
     return AuthResponse(
@@ -148,6 +151,7 @@ def login(
         user_id=user.id,
         email=user.email,
         tenant_id=user.tenant_id,
+        expires_minutes=_REMEMBER_ME_EXPIRE_MINUTES if payload.remember_me else None,
     )
 
     return AuthResponse(
