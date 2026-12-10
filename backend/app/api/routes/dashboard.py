@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.services.quota_manager import month_start
 from app.api.dependencies import get_current_user
 from app.config import settings
 from app.core.errors import APIError
@@ -62,7 +63,7 @@ def _aggregate_usage(db: Session, tenant_id: str) -> tuple[int, int, int, int, f
             func.coalesce(func.sum(UsageRecord.total_tokens), 0),
             func.coalesce(func.sum(UsageRecord.cost), 0),
         )
-        .filter(UsageRecord.tenant_id == tenant_id)
+        .filter(UsageRecord.tenant_id == tenant_id, UsageRecord.created_at >= month_start())
         .one()
     )
     return (
