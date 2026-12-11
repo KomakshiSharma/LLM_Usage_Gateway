@@ -1,4 +1,6 @@
+
 from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -53,7 +55,9 @@ def register(
     payload: RegisterRequest,
     db: Session = Depends(get_db),
 ) -> AuthResponse:
+
     existing = db.query(User).filter(User.email == payload.email).first()
+
     if existing:
         raise APIError(
             "VALIDATION_ERROR",
@@ -61,7 +65,11 @@ def register(
             status.HTTP_409_CONFLICT,
         )
 
-    tenant_label = payload.tenant_name or f"{payload.email.split('@', 1)[0]} Workspace"
+    tenant_label = (
+        payload.tenant_name
+        or f"{payload.email.split('@', 1)[0]} Workspace"
+    )
+
     tenant = Tenant(name=tenant_label[:120])
     db.add(tenant)
     db.flush()
@@ -81,6 +89,7 @@ def register(
         tenant_id=tenant.id,
         last_login_at=datetime.now(timezone.utc),
     )
+
     db.add(user)
 
     try:
@@ -94,11 +103,16 @@ def register(
         ) from exc
 
     db.refresh(user)
+
     token, _, _ = create_access_token(
         user_id=user.id,
         email=user.email,
         tenant_id=user.tenant_id,
-        expires_minutes=_REMEMBER_ME_EXPIRE_MINUTES if payload.remember_me else None,
+        expires_minutes=(
+            _REMEMBER_ME_EXPIRE_MINUTES
+            if payload.remember_me
+            else None
+        ),
     )
 
     return AuthResponse(
@@ -122,21 +136,43 @@ def login(
     request: Request,
     db: Session = Depends(get_db),
 ) -> AuthResponse:
+
     ip = _client_ip(request)
+
     enforce_login_rate_limit(ip, payload.email)
 
-    user = db.query(User).filter(User.email == payload.email).first()
-    if not user:
+    # Check 1: Does the email exist?
+    user = (
+        db.query(User)
+        .filter(User.email == payload.email)
+        .first()
+    )
+
+    if user is None:
         verify_dummy_password(payload.password)
         record_failed_login(ip, payload.email)
+
         raise APIError(
             "UNAUTHORIZED",
             "Invalid email or password.",
             status.HTTP_401_UNAUTHORIZED,
         )
 
-    if not user.is_active or not verify_password(payload.password, user.password_hash):
+    # Check 2: Is the account active?
+    if not user.is_active:
+        verify_dummy_password(payload.password)
         record_failed_login(ip, payload.email)
+
+        raise APIError(
+            "UNAUTHORIZED",
+            "Invalid email or password.",
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # Check 3: Does the password match?
+    if not verify_password(payload.password, user.password_hash):
+        record_failed_login(ip, payload.email)
+
         raise APIError(
             "UNAUTHORIZED",
             "Invalid email or password.",
@@ -144,6 +180,7 @@ def login(
         )
 
     clear_login_rate_limit(ip, payload.email)
+
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()
 
@@ -151,7 +188,11 @@ def login(
         user_id=user.id,
         email=user.email,
         tenant_id=user.tenant_id,
-        expires_minutes=_REMEMBER_ME_EXPIRE_MINUTES if payload.remember_me else None,
+        expires_minutes=(
+            _REMEMBER_ME_EXPIRE_MINUTES
+            if payload.remember_me
+            else None
+        ),
     )
 
     return AuthResponse(
@@ -173,7 +214,9 @@ def login(
 def me(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> MeResponse:
+
     user = principal.user
+
     return MeResponse(
         success=True,
         data=UserPublic(
@@ -188,7 +231,9 @@ def me(
 def logout(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> LogoutResponse:
+
     revoke_token(principal.token_jti, principal.token_exp)
+
     return LogoutResponse(
         success=True,
         message="Logged out successfully",
